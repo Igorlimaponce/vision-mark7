@@ -1,0 +1,101 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:15
+    container_name: aios_db
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    networks:
+      - aios-network
+
+  # Redis para Celery Broker
+  redis:
+    image: redis:7-alpine
+    container_name: aios_redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    networks:
+      - aios-network
+
+  # Backend API (FastAPI)
+  backend-api:
+    build:
+      context: ./backend-api
+      dockerfile: Dockerfile
+    container_name: aios_backend
+    ports:
+      - "${BACKEND_PORT}:8000"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_URL=${REDIS_URL}
+      - SECRET_KEY=${SECRET_KEY}
+      - ALGORITHM=${ALGORITHM}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND}
+    volumes:
+      - ./backend-api/app:/app
+      - ./common:/common  # Montar biblioteca comum
+      - upload_data:/app/uploads
+    depends_on:
+      - db
+      - redis
+    restart: unless-stopped
+    networks:
+      - aios-network
+
+  # AI Service (Celery Worker)
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: aios_ai_worker
+    environment:
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND}
+      - DATABASE_URL=${DATABASE_URL}
+    volumes:
+      - ./ai-service/app:/app
+      - ./common:/common  # Montar biblioteca comum
+      - upload_data:/app/uploads
+      - ./ai-service/app/models:/app/models
+    depends_on:
+      - redis
+      - db
+    restart: unless-stopped
+    networks:
+      - aios-network
+
+  # Frontend (React/Vue/Angular)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: aios_frontend
+    ports:
+      - "${PORT}:80"
+    environment:
+      - REACT_APP_API_URL=http://localhost:${BACKEND_PORT}
+    depends_on:
+      - backend-api
+    restart: unless-stopped
+    networks:
+      - aios-network
+
+volumes:
+  postgres_data:
+  upload_data:
+
+networks:
+  aios-network:
+    driver: bridge

@@ -1,0 +1,1 @@
+# Schema Pydantic para Event - modelo de domínio para eventos gerados pelo ai-service

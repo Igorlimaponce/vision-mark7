@@ -1,0 +1,1 @@
+# Schema Pydantic para Pipeline - modelo de domínio com estrutura complexa de nós e arestas compartilhado entre serviços

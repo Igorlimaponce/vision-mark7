@@ -1,0 +1,1 @@
+# Lógica para criar a engine do SQLAlchemy e configurar a sessão do banco de dados

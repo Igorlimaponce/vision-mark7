@@ -1,0 +1,1 @@
+# CRUD para gerenciamento de dispositivos da frota - rotas para criar, listar, atualizar e deletar dispositivos

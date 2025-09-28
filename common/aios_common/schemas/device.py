@@ -1,0 +1,1 @@
+# Schema Pydantic para Device - modelo de domínio compartilhado entre backend e ai-service

@@ -1,0 +1,1 @@
+# Schema Pydantic para Token, TokenResponse e estruturas relacionadas à autenticação JWT
