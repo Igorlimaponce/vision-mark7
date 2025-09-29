@@ -1,95 +1,104 @@
 #!/bin/bash
 
-# AIOS v2 - Script de inicialização rápida
+# Cores para formatação de saída
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+RED='\033[0;31m'
+NC='\033[0m' # No Color
 
-set -e
+echo -e "${BLUE}=======================================${NC}"
+echo -e "${BLUE}  Iniciando AIOS v2.0 - Development   ${NC}"
+echo -e "${BLUE}=======================================${NC}"
 
-echo "🚀 Iniciando AIOS v2..."
-
-# Verificar se Docker e Docker Compose estão instalados
-if ! command -v docker &> /dev/null; then
-    echo "❌ Docker não encontrado. Por favor, instale o Docker primeiro."
-    exit 1
+# Verificar se o Docker está rodando
+if ! docker info > /dev/null 2>&1; then
+  echo -e "${RED}[ERRO] Docker não está rodando. Por favor, inicie o Docker e tente novamente.${NC}"
+  exit 1
 fi
 
-if ! command -v docker-compose &> /dev/null && ! docker compose version &> /dev/null; then
-    echo "❌ Docker Compose não encontrado. Por favor, instale o Docker Compose primeiro."
-    exit 1
-fi
+echo -e "${YELLOW}[INFO] Verificando ambiente...${NC}"
 
-# Verificar se arquivo .env existe
-if [ ! -f .env ]; then
-    echo "⚠️  Arquivo .env não encontrado. Criando arquivo de exemplo..."
-    cp .env.example .env 2>/dev/null || echo "Por favor, configure o arquivo .env manualmente."
-fi
+# Verificar se os arquivos .env existem, senão criar a partir dos exemplos
+if [ ! -f ./backend/.env ]; then
+  if [ -f ./backend/.env.example ]; then
+    echo -e "${YELLOW}[INFO] Criando arquivo .env para o backend a partir do exemplo...${NC}"
+    cp ./backend/.env.example ./backend/.env
+  else
+    echo -e "${YELLOW}[INFO] Criando arquivo .env padrão para o backend...${NC}"
+    cat > ./backend/.env << 'ENVFILE'
+# Database
+POSTGRES_SERVER=db
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=aios
+POSTGRES_PORT=5432
+DB_ECHO_LOG=True
+TIMESCALEDB_ENABLED=True
 
-# Criar diretórios necessários
-echo "📁 Criando diretórios..."
-mkdir -p backend-api/uploads
-mkdir -p ai-service/app/models/yolov8
+# Security
+SECRET_KEY=development_secret_key_change_in_production
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=10080
 
-# Parar serviços se estiverem rodando
-echo "🛑 Parando serviços existentes..."
-docker-compose down --remove-orphans 2>/dev/null || true
+# Environment
+ENVIRONMENT=development
+DEBUG=True
 
-# Limpar volumes antigos se solicitado
-if [ "$1" == "clean" ]; then
-    echo "🧹 Limpando volumes..."
-    docker-compose down -v
-    docker system prune -f
-fi
-
-# Build e iniciar serviços
-echo "🔨 Fazendo build dos serviços..."
-docker-compose build --no-cache
-
-echo "▶️  Iniciando serviços..."
-docker-compose up -d
-
-# Aguardar serviços iniciarem
-echo "⏳ Aguardando serviços iniciarem..."
-sleep 10
-
-# Verificar status
-echo "🔍 Verificando status dos serviços..."
-docker-compose ps
-
-# Verificar se os serviços estão saudáveis
-echo "🏥 Verificando saúde dos serviços..."
-
-# Backend API
-if curl -f http://localhost:8000/health &>/dev/null; then
-    echo "✅ Backend API está rodando"
-else
-    echo "❌ Backend API não está respondendo"
-fi
-
-# Frontend
-if curl -f http://localhost:3000 &>/dev/null; then
-    echo "✅ Frontend está rodando"
-else
-    echo "⚠️  Frontend pode ainda estar iniciando"
-fi
+# CORS
+CORS_ORIGINS=["http://localhost:3000", "http://localhost:8080", "http://localhost:5173"]
+ALLOWED_HOSTS=["localhost", "127.0.0.1"]
 
 # Redis
-if docker-compose exec redis redis-cli ping &>/dev/null; then
-    echo "✅ Redis está rodando"
-else
-    echo "❌ Redis não está respondendo"
+REDIS_HOST=redis
+REDIS_PORT=6379
+REDIS_DB=0
+
+# AI Service
+AI_SERVICE_URL=http://ai-service:8001
+AI_SERVICE_TIMEOUT=30
+
+# Logging
+LOG_LEVEL=INFO
+JSON_LOGS=True
+LOG_TO_FILE=False
+LOG_FILE_PATH=/tmp/aios/api.log
+
+# Rate Limiting
+RATE_LIMIT_MAX_REQUESTS=100
+RATE_LIMIT_WINDOW_SECONDS=60
+ENVFILE
+  fi
 fi
 
-echo ""
-echo "🎉 AIOS v2 iniciado!"
-echo ""
-echo "📋 Acesso aos serviços:"
-echo "   Frontend:     http://localhost:3000"
-echo "   Backend API:  http://localhost:8000"
-echo "   API Docs:     http://localhost:8000/docs"
-echo "   Logs:         docker-compose logs -f"
-echo ""
-echo "🔧 Comandos úteis:"
-echo "   Parar:        docker-compose down"
-echo "   Logs:         docker-compose logs -f [service_name]"
-echo "   Rebuild:      ./start.sh clean"
-echo "   Status:       docker-compose ps"
-echo ""
+echo -e "${YELLOW}[INFO] Iniciando serviços com Docker Compose...${NC}"
+docker-compose -f docker-compose.dev.yml up -d
+
+# Verificar se todos os serviços subiram corretamente
+if [ $? -ne 0 ]; then
+  echo -e "${RED}[ERRO] Falha ao iniciar os serviços. Verifique os logs para mais detalhes.${NC}"
+  exit 1
+fi
+
+echo -e "${YELLOW}[INFO] Aguardando serviços inicializarem...${NC}"
+sleep 5
+
+# Executar migrações
+echo -e "${YELLOW}[INFO] Executando migrações do banco de dados...${NC}"
+docker-compose -f docker-compose.dev.yml exec backend alembic upgrade head
+
+if [ $? -ne 0 ]; then
+  echo -e "${RED}[AVISO] Falha nas migrações. O banco de dados pode não estar pronto ainda.${NC}"
+  echo -e "${YELLOW}[INFO] Tentando novamente em 5 segundos...${NC}"
+  sleep 5
+  docker-compose -f docker-compose.dev.yml exec backend alembic upgrade head
+fi
+
+echo -e "${GREEN}=======================================${NC}"
+echo -e "${GREEN}  AIOS v2.0 iniciado com sucesso!     ${NC}"
+echo -e "${GREEN}=======================================${NC}"
+echo -e "${BLUE}  API:       ${NC}http://localhost:8000/docs"
+echo -e "${BLUE}  Frontend:  ${NC}http://localhost:5173"
+echo -e "${GREEN}=======================================${NC}"
+
+echo -e "${YELLOW}[INFO] Use './stop.sh' para parar todos os serviços.${NC}"

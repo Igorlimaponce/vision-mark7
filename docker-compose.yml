@@ -1,9 +1,9 @@
 version: '3.8'
 
 services:
-  # PostgreSQL Database
+  # TimescaleDB (PostgreSQL com extensão TimescaleDB)
   db:
-    image: postgres:15
+    image: timescale/timescaledb:latest-pg14
     container_name: aios_db
     environment:
       POSTGRES_USER: ${DB_USER}
@@ -11,13 +11,14 @@ services:
       POSTGRES_DB: ${DB_NAME}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./backend/app/db/init.sql:/docker-entrypoint-initdb.d/init.sql
     ports:
       - "5432:5432"
     restart: unless-stopped
     networks:
       - aios-network
 
-  # Redis para Celery Broker
+  # Redis para Celery Broker e Cache
   redis:
     image: redis:7-alpine
     container_name: aios_redis
@@ -28,9 +29,9 @@ services:
       - aios-network
 
   # Backend API (FastAPI)
-  backend-api:
+  backend:
     build:
-      context: ./backend-api
+      context: ./backend
       dockerfile: Dockerfile
     container_name: aios_backend
     ports:
@@ -43,8 +44,11 @@ services:
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
       - CELERY_BROKER_URL=${CELERY_BROKER_URL}
       - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND}
+      - BACKEND_CORS_ORIGINS=${BACKEND_CORS_ORIGINS}
+      - TIMESCALEDB_ENABLED=${TIMESCALEDB_ENABLED}
+      - LOG_LEVEL=${LOG_LEVEL}
     volumes:
-      - ./backend-api/app:/app
+      - ./backend/app:/app
       - ./common:/common  # Montar biblioteca comum
       - upload_data:/app/uploads
     depends_on:
@@ -53,6 +57,7 @@ services:
     restart: unless-stopped
     networks:
       - aios-network
+    command: uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
   # AI Service (Celery Worker)
   ai-service:
@@ -64,6 +69,7 @@ services:
       - CELERY_BROKER_URL=${CELERY_BROKER_URL}
       - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND}
       - DATABASE_URL=${DATABASE_URL}
+      - LOG_LEVEL=${LOG_LEVEL}
     volumes:
       - ./ai-service/app:/app
       - ./common:/common  # Montar biblioteca comum
@@ -76,7 +82,48 @@ services:
     networks:
       - aios-network
 
-  # Frontend (React/Vue/Angular)
+  # Celery Beat para tarefas agendadas
+  celery-beat:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: aios_celery_beat
+    environment:
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND}
+    volumes:
+      - ./ai-service/app:/app
+      - ./common:/common
+    depends_on:
+      - redis
+      - ai-service
+    restart: unless-stopped
+    networks:
+      - aios-network
+    command: celery -A app.celery_app beat --loglevel=${LOG_LEVEL}
+
+  # Celery Flower para monitoramento de tarefas
+  celery-flower:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: aios_celery_flower
+    ports:
+      - "5555:5555"
+    environment:
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND}
+    volumes:
+      - ./ai-service/app:/app
+    depends_on:
+      - redis
+      - ai-service
+    restart: unless-stopped
+    networks:
+      - aios-network
+    command: celery -A app.celery_app flower --port=5555 --address=0.0.0.0
+
+  # Frontend (React)
   frontend:
     build:
       context: ./frontend
@@ -87,7 +134,7 @@ services:
     environment:
       - REACT_APP_API_URL=http://localhost:${BACKEND_PORT}
     depends_on:
-      - backend-api
+      - backend
     restart: unless-stopped
     networks:
       - aios-network

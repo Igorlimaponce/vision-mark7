@@ -1,32 +1,49 @@
 #!/bin/bash
 
-# AIOS v2 - Script de parada e limpeza
+# Cores para formatação de saída
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+RED='\033[0;31m'
+NC='\033[0m' # No Color
 
-set -e
+echo -e "${BLUE}=======================================${NC}"
+echo -e "${BLUE}  Parando AIOS v2.0 - Development     ${NC}"
+echo -e "${BLUE}=======================================${NC}"
 
-echo "🛑 Parando AIOS v2..."
-
-# Parar todos os serviços
-echo "📋 Parando serviços..."
-docker-compose down
-
-# Se argumento "clean" for passado, limpar volumes também
-if [ "$1" == "clean" ]; then
-    echo "🧹 Limpando volumes e dados..."
-    docker-compose down -v
-    
-    # Remover imagens órfãs se solicitado
-    if [ "$2" == "full" ]; then
-        echo "🗑️  Removendo imagens Docker órfãs..."
-        docker system prune -f
-        docker volume prune -f
-    fi
-    
-    echo "✅ Limpeza completa realizada"
-else
-    echo "✅ Serviços parados (dados preservados)"
+# Verificar se o Docker está rodando
+if ! docker info > /dev/null 2>&1; then
+  echo -e "${RED}[ERRO] Docker não está rodando. Por favor, inicie o Docker e tente novamente.${NC}"
+  exit 1
 fi
 
-echo ""
-echo "💡 Para iniciar novamente: ./start.sh"
-echo "💡 Para limpeza completa: ./stop.sh clean full"
+# Parar os serviços
+echo -e "${YELLOW}[INFO] Parando todos os serviços...${NC}"
+docker-compose -f docker-compose.dev.yml down
+
+if [ $? -eq 0 ]; then
+  echo -e "${GREEN}[SUCESSO] Todos os serviços foram parados com sucesso.${NC}"
+else
+  echo -e "${RED}[ERRO] Falha ao parar os serviços. Verifique os logs para mais detalhes.${NC}"
+  exit 1
+fi
+
+# Opção para remover volumes (dados)
+read -p "Remover volumes (dados)? Isso apagará todos os dados do banco. [s/N] " -n 1 -r
+echo    # mover para nova linha
+if [[ $REPLY =~ ^[Ss]$ ]]; then
+  echo -e "${YELLOW}[INFO] Removendo volumes...${NC}"
+  docker-compose -f docker-compose.dev.yml down -v
+  
+  if [ $? -eq 0 ]; then
+    echo -e "${GREEN}[SUCESSO] Volumes removidos com sucesso.${NC}"
+  else
+    echo -e "${RED}[ERRO] Falha ao remover volumes.${NC}"
+    exit 1
+  fi
+fi
+
+echo -e "${GREEN}=======================================${NC}"
+echo -e "${GREEN}  AIOS v2.0 parado com sucesso!       ${NC}"
+echo -e "${GREEN}=======================================${NC}"
+echo -e "${YELLOW}[INFO] Use './start.sh' para iniciar todos os serviços novamente.${NC}"
