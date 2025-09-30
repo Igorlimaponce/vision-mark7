@@ -4,16 +4,18 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from './useAuth';
 import { logger } from '../utils/logger';
 import { notifications } from '../utils/notifications';
+import { APP_CONFIG } from '../config/app';
 
 export interface WebSocketMessage {
   type: string;
   data: any;
   timestamp: string;
+  organization_id?: string;
 }
 
 export interface DeviceUpdate {
   device_id: string;
-  status: 'online' | 'offline' | 'warning';
+  status: 'online' | 'offline' | 'warning' | 'error' | 'maintenance';
   last_seen: string;
   metadata?: Record<string, any>;
 }
@@ -21,10 +23,13 @@ export interface DeviceUpdate {
 export interface EventUpdate {
   event_id: string;
   device_id: string;
+  pipeline_id?: string;
   event_type: string;
+  severity: 'info' | 'warning' | 'error' | 'critical';
   confidence: number;
   timestamp: string;
   metadata?: Record<string, any>;
+  image_url?: string;
 }
 
 export interface PipelineUpdate {
@@ -75,7 +80,10 @@ export interface PipelineErrorUpdate {
 }
 
 export const useWebSocket = () => {
-  const { user, isAuthenticated } = useAuth();
+  const authHook = useAuth();
+  const user = authHook.user;
+  const isAuthenticated = authHook.isAuthenticated;
+  
   const [isConnected, setIsConnected] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'disconnected' | 'error'>('disconnected');
   const [lastMessage, setLastMessage] = useState<WebSocketMessage | null>(null);

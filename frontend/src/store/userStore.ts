@@ -1,12 +1,7 @@
 import { create } from 'zustand';
+import type { User } from '../types/user';
 
-interface User {
-  id: string;
-  email: string;
-  role: string;
-  organization_id: string;
-  created_at: Date;
-}
+// Não precisamos mais definir User aqui, importamos do types/user.ts
 
 interface UserStore {
   // Estado
@@ -52,9 +47,13 @@ export const useUserStore = create<UserStore>((set) => ({
         const mockUser: User = {
           id: 'user-1',
           email: 'admin@aios.com',
+          full_name: 'Administrador',
           role: 'admin',
           organization_id: 'org-1',
-          created_at: new Date()
+          is_active: true,
+          is_superuser: true,
+          created_at: new Date(),
+          updated_at: new Date()
         };
         
         set({

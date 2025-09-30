@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { Play, Pause, Square, Plus, Monitor, AlertTriangle, CheckCircle, Clock, Edit, Trash2, RefreshCw } from 'lucide-react';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Loading } from '../components/common/Loading';
-import { pipelineApi, type Pipeline } from '../api/pipelineApi';
 import { useAuth } from '../hooks/useAuth';
 import { AUTH_CONFIG } from '../config/auth';
+import { usePipelines } from '../hooks/usePipelines';
+import { deployPipeline, stopPipeline, deletePipeline as deletePipelineService } from '../services/pipelines';
+import type { Pipeline } from '../types/pipeline';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 

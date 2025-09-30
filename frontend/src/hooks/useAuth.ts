@@ -26,32 +26,24 @@ export const useAuth = () => {
       }
 
       try {
+        // Importar o serviço de autenticação
+        const { getMe } = await import('../services/auth');
+        
         // Verificar token com o backend
-        const response = await fetch('http://localhost:8000/api/v1/auth/me', {
-          headers: {
-            'Authorization': `Bearer ${token}`,
-          },
-        });
-
-        if (response.ok) {
-          const userData = await response.json();
-          
-          // Ajustar o formato da data se necessário
-          if (userData.created_at && typeof userData.created_at === 'string') {
-            userData.created_at = new Date(userData.created_at);
-          }
-          
-          setCurrentUser(userData);
-          setAuthenticated(true);
-          logger.info('User authenticated from token', 'Auth', { userId: userData.id });
-        } else {
-          await logout();
-          if (response.status === 401) {
-            notifications.error('Sessão expirada. Faça login novamente.');
-          }
+        const userData = await getMe();
+        
+        // Ajustar o formato da data se necessário
+        if (userData.created_at && typeof userData.created_at === 'string') {
+          userData.created_at = new Date(userData.created_at);
         }
+        
+        setCurrentUser(userData);
+        setAuthenticated(true);
+        logger.info('User authenticated from token', 'Auth', { userId: userData.id });
       } catch (parseError) {
         logger.error('Token validation error', 'Auth', parseError);
+        await logout();
+        notifications.error('Sessão expirada. Faça login novamente.');
         await logout();
       }
     } catch (error) {
@@ -65,62 +57,43 @@ export const useAuth = () => {
   const login = async (email: string, password: string): Promise<boolean> => {
     try {
       setIsLoading(true);
-      console.log('🚀 Iniciando login para:', email);
+      logger.info('Iniciando login para: ' + email, 'Auth');
       
-      // Chamar API real do backend
-      const response = await fetch('http://localhost:8000/api/v1/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: email,
-          password: password,
-        }),
-      });
+      // Importar os serviços de autenticação
+      const { login: loginService, getMe } = await import('../services/auth');
       
-      console.log('📡 Resposta da API:', response.status, response.statusText);
-
-      if (response.ok) {
-        const data = await response.json();
-        console.log('✅ Login bem-sucedido, dados recebidos:', data);
+      try {
+        // Chamar API real do backend
+        const { access_token } = await loginService(email, password);
         
         // Salvar token JWT
-        localStorage.setItem(AUTH_CONFIG.tokenKey, data.access_token);
+        localStorage.setItem(AUTH_CONFIG.tokenKey, access_token);
         
         // Buscar dados do usuário
-        const userResponse = await fetch('http://localhost:8000/api/v1/auth/me', {
-          headers: {
-            'Authorization': `Bearer ${data.access_token}`,
-          },
-        });
-
-        if (userResponse.ok) {
-          const userData = await userResponse.json();
-          
-          // Ajustar formato da data se necessário
-          if (userData.created_at && typeof userData.created_at === 'string') {
-            userData.created_at = new Date(userData.created_at);
-          }
-          
-          localStorage.setItem(AUTH_CONFIG.userKey, JSON.stringify(userData));
-          
-          setCurrentUser(userData);
-          setAuthenticated(true);
-          
-          logger.info('User logged in', 'Auth', { userId: userData.id });
-          notifications.success(`Bem-vindo, ${userData.full_name || userData.email}!`);
-          
-          return true;
-        } else {
-          console.error('❌ Erro ao carregar dados do usuário');
-          notifications.error('Erro ao carregar dados do usuário');
-          return false;
+        const userData = await getMe();
+        
+        // Ajustar formato da data se necessário
+        if (userData.created_at && typeof userData.created_at === 'string') {
+          userData.created_at = new Date(userData.created_at);
         }
-      } else {
-        const errorData = await response.json();
-        console.error('❌ Erro na API:', response.status, errorData);
-        notifications.error(errorData.detail || 'Email ou senha incorretos');
+        
+        localStorage.setItem(AUTH_CONFIG.userKey, JSON.stringify(userData));
+        
+        setCurrentUser(userData);
+        setAuthenticated(true);
+        
+        logger.info('User logged in', 'Auth', { userId: userData.id });
+        notifications.success(`Bem-vindo, ${userData.full_name || userData.email}!`);
+        
+        return true;
+      } catch (error: any) {
+        console.error('❌ Erro ao fazer login:', error);
+        
+        if (error.response && error.response.status === 401) {
+          notifications.error('Email ou senha incorretos');
+        } else {
+          notifications.error('Erro ao fazer login. Tente novamente.');
+        }
         return false;
       }
     } catch (error) {

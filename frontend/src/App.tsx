@@ -4,7 +4,8 @@ import { Layout } from './components/layout/Layout';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { FleetManagement } from './pages/FleetManagement';
 import { Dashboard } from './pages/Dashboard';
-import { Pipelines } from './pages/Pipelines';
+import { PipelinesPage } from './pages/PipelinesPageNew';
+import { PipelineEditorPage } from './pages/PipelineEditorPage';
 import { PipelineBuilderMain } from './components/pipeline/PipelineBuilderMain';
 import { ConfigurationsPage } from './pages/ConfigurationsPage';
 import { UserManagement } from './pages/UserManagement';
@@ -12,7 +13,6 @@ import { AlertsPage } from './pages/AlertsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { EventsPage } from './pages/EventsPage';
 import { LoginPage } from './pages/LoginPage';
-import { WebSocketProvider } from './providers/WebSocketProvider';
 import { QueryProvider } from './providers/QueryProvider';
 import { useAuth } from './hooks/useAuth';
 import { Loading } from './components/common/Loading';
@@ -48,13 +48,14 @@ function App() {
     <QueryProvider>
       <ErrorBoundary>
         <Router>
-          <WebSocketProvider>
             <Layout>
               <Routes>
                 <Route path="/" element={<Navigate to="/fleet" replace />} />
                 <Route path="/fleet" element={<FleetManagement />} />
                 <Route path="/dashboard" element={<Dashboard />} />
-                <Route path="/pipelines" element={<Pipelines />} />
+                <Route path="/pipelines" element={<PipelinesPage />} />
+                <Route path="/pipelines/create" element={<PipelineEditorPage />} />
+                <Route path="/pipelines/edit/:pipelineId" element={<PipelineEditorPage />} />
                 <Route path="/pipeline-builder" element={<PipelineBuilderMain />} />
                 <Route path="/events" element={<EventsPage />} />
                 <Route path="/alerts" element={<AlertsPage />} />
@@ -64,7 +65,6 @@ function App() {
                 <Route path="*" element={<Navigate to="/fleet" replace />} />
               </Routes>
             </Layout>
-          </WebSocketProvider>
         </Router>
         <Toaster position="top-right" />
       </ErrorBoundary>
